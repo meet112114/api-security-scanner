@@ -28,6 +28,7 @@ def start_scan():
     
     # Verify Target Reachability
     is_up, msg = scanner.verify_target()
+    
     if not is_up:
         return jsonify({"status": "error", "message": f"Target Base URL is unreachable: {msg}"}), 400
 
@@ -63,10 +64,12 @@ def start_scan():
                 if 'json_body' in kwargs and not kwargs['json_body']:
                     continue
                 issue = test_func(**kwargs)
+                
                 if issue:
                     issue['id'] = str(uuid.uuid4())
                     issue['endpoint'] = ep
                     findings.append(issue)
+
 
     # Scoring Logic
     critical = len([f for f in findings if f["severity"] == "Critical"])

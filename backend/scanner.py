@@ -9,8 +9,16 @@ import json
 
 class VulnerabilityScanner:
     def __init__(self, base_url, auth_headers=None):
+        # Fix IPv6 resolution delay on Windows for localhost
+        if "localhost" in base_url:
+            base_url = base_url.replace("localhost", "127.0.0.1")
+            
         self.base_url = base_url.rstrip('/')
         self.headers = auth_headers or {}
+        
+        # Use a session for connection pooling (much faster)
+        self.session = requests.Session()
+        self.session.headers.update(self.headers)
 
     def _build_url(self, endpoint):
         if not endpoint.startswith('/'):
@@ -19,7 +27,7 @@ class VulnerabilityScanner:
 
     def verify_target(self):
         try:
-            requests.get(self.base_url, timeout=5)
+            self.session.get(self.base_url, timeout=5)
             return True, "Target is reachable"
         except requests.exceptions.RequestException as e:
             return False, f"Target unreachable: {str(e)}"
@@ -28,13 +36,13 @@ class VulnerabilityScanner:
         url = self._build_url(endpoint)
         try:
             if method.upper() == "POST":
-                res = requests.post(url, json=json_body, headers=self.headers, timeout=5)
+                res = self.session.post(url, json=json_body, timeout=5)
             elif method.upper() == "PUT":
-                res = requests.put(url, json=json_body, headers=self.headers, timeout=5)
+                res = self.session.put(url, json=json_body, timeout=5)
             elif method.upper() == "DELETE":
-                res = requests.delete(url, headers=self.headers, timeout=5)
+                res = self.session.delete(url, timeout=5)
             else:
-                res = requests.get(url, headers=self.headers, timeout=5)
+                res = self.session.get(url, timeout=5)
             
             if res.status_code == 404:
                 return False
@@ -69,9 +77,9 @@ class VulnerabilityScanner:
 
             try:
                 if method.upper() == "POST":
-                    response = requests.post(url, json=test_data, params=test_params, headers=self.headers, timeout=5)
+                    response = self.session.post(url, json=test_data, params=test_params, timeout=5)
                 else:
-                    response = requests.get(url, params=test_params, headers=self.headers, timeout=5)
+                    response = self.session.get(url, params=test_params, timeout=5)
                 
                 content = response.text.lower()
                 error_signatures = ["sql syntax", "mysql_fetch_array", "ora-", "postgresql query failed"]
@@ -90,9 +98,8 @@ class VulnerabilityScanner:
     def test_cors(self, endpoint):
         url = self._build_url(endpoint)
         try:
-            headers = self.headers.copy()
-            headers['Origin'] = 'http://evil.com'
-            response = requests.options(url, headers=headers, timeout=5)
+            headers = {'Origin': 'http://evil.com'}
+            response = self.session.options(url, headers=headers, timeout=5)
             
             allow_origin = response.headers.get('Access-Control-Allow-Origin', '')
             if allow_origin == '*' or allow_origin == 'http://evil.com':
@@ -112,9 +119,9 @@ class VulnerabilityScanner:
             success_count = 0
             for i in range(20):
                 if method.upper() == "POST":
-                    res = requests.post(url, headers=self.headers, timeout=2)
+                    res = self.session.post(url, timeout=2)
                 else:
-                    res = requests.get(url, headers=self.headers, timeout=2)
+                    res = self.session.get(url, timeout=2)
                 
                 if res.status_code == 429:
                     return None
@@ -136,9 +143,9 @@ class VulnerabilityScanner:
         url = self._build_url(endpoint)
         try:
             if method.upper() == "POST":
-                res = requests.post(url, headers=self.headers, timeout=5)
+                res = self.session.post(url, timeout=5)
             else:
-                res = requests.get(url, headers=self.headers, timeout=5)
+                res = self.session.get(url, timeout=5)
                 
             missing_headers = []
             if 'Strict-Transport-Security' not in res.headers:
@@ -162,7 +169,7 @@ class VulnerabilityScanner:
     def test_server_leak(self, endpoint, method="GET"):
         url = self._build_url(endpoint)
         try:
-            res = requests.get(url, headers=self.headers, timeout=5)
+            res = self.session.get(url, timeout=5)
             server_header = res.headers.get('Server', '')
             powered_by = res.headers.get('X-Powered-By', '')
             
@@ -186,9 +193,9 @@ class VulnerabilityScanner:
         
         try:
             if method.upper() == "POST":
-                res = requests.post(url, json=json_body, headers=self.headers, timeout=5)
+                res = self.session.post(url, json=json_body, timeout=5)
             elif method.upper() == "PUT":
-                res = requests.put(url, json=json_body, headers=self.headers, timeout=5)
+                res = self.session.put(url, json=json_body, timeout=5)
             else:
                 return None
                 
@@ -202,9 +209,9 @@ class VulnerabilityScanner:
             
             try:
                 if method.upper() == "POST":
-                    fuzz_res = requests.post(url, json=fuzzed_body, headers=self.headers, timeout=5)
+                    fuzz_res = self.session.post(url, json=fuzzed_body, timeout=5)
                 else:
-                    fuzz_res = requests.put(url, json=fuzzed_body, headers=self.headers, timeout=5)
+                    fuzz_res = self.session.put(url, json=fuzzed_body, timeout=5)
                 
                 if fuzz_res.status_code == 500:
                     return {
