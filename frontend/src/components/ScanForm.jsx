@@ -27,7 +27,8 @@ const ScanForm = ({ onScanComplete }) => {
     setError('');
     
     try {
-      const response = await axios.post('http://localhost:5000/start-scan', {
+      const backendUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+      const response = await axios.post(`${backendUrl}/start-scan`, {
         apiUrl: apiUrl,
         discoveryMethod,
         manualEndpoints: discoveryMethod === 'manual' ? manualEndpoints.split(',').map(e => e.trim()) : [],

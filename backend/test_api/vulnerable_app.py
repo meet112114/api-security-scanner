@@ -53,4 +53,4 @@ def add_vulnerable_headers(response):
 
 if __name__ == '__main__':
     # Run on a different port than our scanner backend
-    app.run(port=5001, debug=True)
+    app.run(host='0.0.0.0', port=5001, debug=True)
